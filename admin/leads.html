@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Leads — Painel Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/admin/_shared.css" />
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-slot"></div>
+  <main class="main">
+    <header class="page">
+      <div>
+        <h1>Leads</h1>
+        <p>Captados pelo formulário da landing (quem clicou em "garantir vaga" mas ainda não concluiu pagamento).</p>
+      </div>
+      <button class="btn gold" id="export">Exportar CSV</button>
+    </header>
+
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap">
+        <table id="leads">
+          <thead><tr><th>Data</th><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>UTM</th></tr></thead>
+          <tbody><tr><td colspan="5" class="empty">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/admin/_shared.js"></script>
+<script>
+document.getElementById('sidebar-slot').outerHTML = renderSidebar('leads');
+fillCurrentUser();
+
+let leadsCache = [];
+
+(async () => {
+  try {
+    const { leads } = await api('/leads');
+    leadsCache = leads;
+    const tbody = document.querySelector('#leads tbody');
+    if (!leads.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum lead captado ainda.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = leads.map(l => `
+      <tr>
+        <td style="font-size:12px;color:var(--gray-400);">${fmtDate(l.created_at)}</td>
+        <td style="font-weight:600;">${l.name || '—'}</td>
+        <td>${l.email}</td>
+        <td>${fmtPhone(l.whatsapp)}</td>
+        <td style="font-size:12px;color:var(--gray-400);">${[l.utm_source, l.utm_campaign].filter(Boolean).join(' / ') || '—'}</td>
+      </tr>
+    `).join('');
+  } catch (err) { toast(err.message, 'error'); }
+})();
+
+document.getElementById('export').addEventListener('click', () => {
+  if (!leadsCache.length) return toast('Sem leads pra exportar', 'error');
+  const header = 'data,nome,email,whatsapp,utm_source,utm_medium,utm_campaign\n';
+  const rows = leadsCache.map(l => [
+    l.created_at, l.name, l.email, l.whatsapp,
+    l.utm_source, l.utm_medium, l.utm_campaign,
+  ].map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `leads_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pedidos — Painel Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/admin/_shared.css" />
+<style>
+  .split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; }
+  @media (max-width: 1024px) { .split { grid-template-columns: 1fr; } }
+  .detail-card h3 { font-size: 14px; color: var(--gold-300); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px; font-size: 14px; margin-bottom: 8px; }
+  .kv .k { color: var(--gray-400); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-slot"></div>
+  <main class="main">
+    <header class="page">
+      <div>
+        <h1>Pedidos</h1>
+        <p>Todos os pedidos recebidos pelo webhook da Kirvano.</p>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <input type="text" id="q" placeholder="Buscar por nome, e-mail, CPF ou ID Kirvano..." />
+      <select id="status-filter">
+        <option value="">Todos os status</option>
+        <option value="pending">Pendente</option>
+        <option value="paid">Pago</option>
+        <option value="processing">Processando</option>
+        <option value="delivered">Entregue</option>
+        <option value="failed">Falhou</option>
+        <option value="refunded">Reembolsado</option>
+      </select>
+      <button class="btn" id="refresh">Atualizar</button>
+    </div>
+
+    <div class="split">
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div class="table-wrap">
+          <table id="orders">
+            <thead><tr><th>#</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Bot</th><th>Data</th></tr></thead>
+            <tbody><tr><td colspan="6" class="empty">Carregando…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card detail-card" id="detail">
+        <div class="empty">Selecione um pedido</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/admin/_shared.js"></script>
+<script>
+document.getElementById('sidebar-slot').outerHTML = renderSidebar('orders');
+fillCurrentUser();
+
+let ordersCache = [];
+let selectedId = null;
+
+async function loadOrders() {
+  const q = document.getElementById('q').value.trim();
+  const status = document.getElementById('status-filter').value;
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (status) params.set('status', status);
+  try {
+    const { orders } = await api('/orders?' + params.toString());
+    ordersCache = orders;
+    const tbody = document.querySelector('#orders tbody');
+    if (!orders.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum pedido encontrado.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = orders.map(o => `
+      <tr style="cursor:pointer" onclick="selectOrder(${o.id})" class="${o.id === selectedId ? 'active' : ''}">
+        <td>#${o.id}</td>
+        <td>
+          <div style="font-weight:600;">${o.customer_name || '—'}</div>
+          <div style="font-size:12px;color:var(--gray-400);">${o.customer_email}</div>
+        </td>
+        <td class="num">${money(o.amount_cents || 0)}</td>
+        <td><span class="badge ${o.status}">${o.status}</span></td>
+        <td><span class="badge ${o.bot_status || 'idle'}">${o.bot_status || 'idle'}</span></td>
+        <td style="font-size:12px;color:var(--gray-400);">${fmtDate(o.created_at)}</td>
+      </tr>
+    `).join('');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function selectOrder(id) {
+  selectedId = id;
+  const detail = document.getElementById('detail');
+  detail.innerHTML = '<div class="empty">Carregando…</div>';
+  try {
+    const { order, events } = await api('/orders/' + id);
+    detail.innerHTML = `
+      <h3>Pedido #${order.id}</h3>
+      <div class="kv"><div class="k">Kirvano ID</div><div>${order.kirvano_sale_id || '—'}</div></div>
+      <div class="kv"><div class="k">Cliente</div><div><strong>${order.customer_name || '—'}</strong></div></div>
+      <div class="kv"><div class="k">E-mail</div><div>${order.customer_email}</div></div>
+      <div class="kv"><div class="k">WhatsApp</div><div>${fmtPhone(order.customer_phone)}</div></div>
+      <div class="kv"><div class="k">Documento</div><div>${maskDoc(order.customer_document)}</div></div>
+      <div class="kv"><div class="k">Produto</div><div>${order.product_name || '—'}</div></div>
+      <div class="kv"><div class="k">Valor</div><div>${money(order.amount_cents || 0)}</div></div>
+      <div class="kv"><div class="k">Pagamento</div><div>${order.payment_method || '—'}</div></div>
+      <div class="kv"><div class="k">Status</div><div><span class="badge ${order.status}">${order.status}</span></div></div>
+      <div class="kv"><div class="k">Bot</div><div><span class="badge ${order.bot_status}">${order.bot_status}</span> · ${order.bot_attempts} tentativas</div></div>
+      ${order.bot_last_error ? `<div class="kv"><div class="k">Último erro</div><div style="color:var(--red-400);font-size:13px;">${order.bot_last_error}</div></div>` : ''}
+      <div class="kv"><div class="k">Criado</div><div>${fmtDate(order.created_at)}</div></div>
+      <div class="kv"><div class="k">Entregue</div><div>${fmtDate(order.delivered_at)}</div></div>
+
+      <div class="actions">
+        <button class="btn primary" onclick="reprocess(${order.id})">Reprocessar bot</button>
+        <button class="btn gold" onclick="document.getElementById('upload-${order.id}').click()">Upload PDF</button>
+        <input type="file" id="upload-${order.id}" style="display:none" accept=".pdf" onchange="uploadReport(${order.id}, this.files[0])" />
+        ${order.report_path ? `<a class="btn" href="${API}/orders/${order.id}/report" target="_blank">Baixar PDF</a>` : ''}
+        <button class="btn" onclick="resendEmail(${order.id})">Reenviar e-mail</button>
+        <button class="btn danger" onclick="changeStatus(${order.id}, 'failed')">Marcar falha</button>
+      </div>
+
+      <h3 style="margin-top:24px;">Histórico</h3>
+      <div class="events">
+        ${events.length === 0 ? '<div class="empty">Sem eventos</div>' : events.map(e => `
+          <div class="event">
+            <span class="type">${e.type}</span>
+            <span class="ts">${fmtDate(e.created_at)}</span>
+            <div class="msg">${e.message || ''}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } catch (err) { detail.innerHTML = `<div class="empty" style="color:var(--red-400)">${err.message}</div>`; }
+}
+
+async function reprocess(id) {
+  try {
+    await api('/orders/' + id + '/reprocess', { method: 'POST' });
+    toast('Enfileirado para reprocessamento', 'success');
+    setTimeout(() => { selectOrder(id); loadOrders(); }, 500);
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function uploadReport(id, file) {
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('report', file);
+  try {
+    const res = await fetch(API + '/orders/' + id + '/upload-report', {
+      method: 'POST', credentials: 'include', body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao enviar');
+    toast('PDF enviado e pedido marcado como entregue', 'success');
+    selectOrder(id); loadOrders();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function resendEmail(id) {
+  try {
+    await api('/orders/' + id + '/resend-email', { method: 'POST' });
+    toast('E-mail reenviado', 'success');
+    selectOrder(id);
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function changeStatus(id, status) {
+  if (!confirm(`Mudar status para "${status}"?`)) return;
+  try {
+    await api('/orders/' + id + '/status', { method: 'POST', body: JSON.stringify({ status }) });
+    toast('Status atualizado', 'success');
+    selectOrder(id); loadOrders();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+document.getElementById('refresh').addEventListener('click', loadOrders);
+document.getElementById('q').addEventListener('keyup', (e) => { if (e.key === 'Enter') loadOrders(); });
+document.getElementById('status-filter').addEventListener('change', loadOrders);
+
+loadOrders();
+
+// Se veio ?id=xxx na URL, abre já o detalhe
+const url = new URL(location.href);
+const qid = url.searchParams.get('id');
+if (qid) setTimeout(() => selectOrder(Number(qid)), 300);
+</script>
+</body>
+</html>

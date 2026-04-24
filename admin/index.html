@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dashboard — Painel Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/admin/_shared.css" />
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-slot"></div>
+  <main class="main">
+    <header class="page">
+      <div>
+        <h1>Dashboard</h1>
+        <p>Visão geral das vendas e do fulfillment automático.</p>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn gold" onclick="location.href='/admin/orders'">Ver pedidos</button>
+      </div>
+    </header>
+
+    <div class="stats-grid" id="stats">
+      <div class="stat"><div class="label">Carregando…</div><div class="value">—</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:22px">
+      <h2 style="font-size:15px;font-weight:700;margin-bottom:14px;color:var(--gold-300)">Últimos 7 dias</h2>
+      <div id="chart" style="height:140px;display:flex;align-items:flex-end;gap:6px;"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:15px;font-weight:700;margin-bottom:14px;color:var(--gold-300)">Últimos pedidos</h2>
+      <div class="table-wrap">
+        <table id="recent">
+          <thead><tr><th>#</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Bot</th><th>Data</th><th></th></tr></thead>
+          <tbody><tr><td colspan="7" class="empty">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/admin/_shared.js"></script>
+<script>
+document.getElementById('sidebar-slot').outerHTML = renderSidebar('dashboard');
+fillCurrentUser();
+
+(async () => {
+  try {
+    const { totals, today, last7, leads, recent } = await api('/stats');
+
+    document.getElementById('stats').innerHTML = `
+      <div class="stat revenue">
+        <div class="label">Receita total</div>
+        <div class="value">${money(totals.revenue_cents)}</div>
+        <div class="sub">Hoje: ${money(today.revenue_cents)}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Pedidos pagos</div>
+        <div class="value">${totals.paid + totals.delivered}</div>
+        <div class="sub">Hoje: ${today.c}</div>
+      </div>
+      <div class="stat delivered">
+        <div class="label">Entregues</div>
+        <div class="value">${totals.delivered}</div>
+        <div class="sub">de ${totals.total} pedidos</div>
+      </div>
+      <div class="stat">
+        <div class="label">Aguardando</div>
+        <div class="value">${totals.pending + totals.paid}</div>
+        <div class="sub">na fila de entrega</div>
+      </div>
+      <div class="stat problems">
+        <div class="label">Problemas</div>
+        <div class="value">${totals.problems}</div>
+        <div class="sub">falhas / reembolsos</div>
+      </div>
+      <div class="stat">
+        <div class="label">Leads captados</div>
+        <div class="value">${leads}</div>
+        <div class="sub">via landing page</div>
+      </div>
+    `;
+
+    const maxCents = Math.max(1, ...last7.map(d => d.cents));
+    const labels = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      labels.push(d.toISOString().slice(0,10));
+    }
+    document.getElementById('chart').innerHTML = labels.map(day => {
+      const entry = last7.find(e => e.day === day);
+      const cents = entry ? entry.cents : 0;
+      const h = maxCents ? (cents / maxCents) * 120 : 0;
+      const count = entry ? entry.c : 0;
+      return `
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;" title="${day}: ${money(cents)} (${count} pedidos)">
+          <div style="width:100%;height:${Math.max(h,4)}px;background:linear-gradient(180deg,var(--gold-400),var(--gold-500));border-radius:4px 4px 0 0;"></div>
+          <div style="font-size:10px;color:var(--gray-500);">${day.slice(8,10)}/${day.slice(5,7)}</div>
+        </div>
+      `;
+    }).join('');
+
+    const tbody = document.querySelector('#recent tbody');
+    if (!recent.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhum pedido ainda. Aguardando o primeiro webhook.</td></tr>';
+    } else {
+      tbody.innerHTML = recent.map(o => `
+        <tr>
+          <td>#${o.id}</td>
+          <td>
+            <div style="font-weight:600;">${o.customer_name || '—'}</div>
+            <div style="font-size:12px;color:var(--gray-400);">${o.customer_email}</div>
+          </td>
+          <td class="num">${money(o.amount_cents || 0)}</td>
+          <td><span class="badge ${o.status}">${o.status}</span></td>
+          <td><span class="badge ${o.bot_status || 'idle'}">${o.bot_status || 'idle'}</span></td>
+          <td style="font-size:12px;color:var(--gray-400);">${fmtDate(o.created_at)}</td>
+          <td><a class="btn sm" href="/admin/orders?id=${o.id}">Abrir</a></td>
+        </tr>
+      `).join('');
+    }
+  } catch (err) { toast(err.message, 'error'); }
+})();
+</script>
+</body>
+</html>

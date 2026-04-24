@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Configurações — Painel Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/admin/_shared.css" />
+<style>
+  .section { margin-bottom: 24px; }
+  .section h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--gold-300);
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .webhook-url {
+    background: rgba(0,0,0,0.4);
+    border: 1px dashed rgba(212,160,23,0.3);
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    color: var(--gold-300);
+    word-break: break-all;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-slot"></div>
+  <main class="main">
+    <header class="page">
+      <div>
+        <h1>Configurações</h1>
+        <p>Integrações, SMTP e bot de fulfillment.</p>
+      </div>
+      <button class="btn primary" id="save">Salvar alterações</button>
+    </header>
+
+    <form id="settings-form">
+      <div class="card section">
+        <h2>Kirvano — Webhook</h2>
+        <p style="color:var(--gray-400);font-size:13px;margin-bottom:12px;">
+          Cole a URL abaixo no painel da Kirvano em <strong>Integrações → Postback / Webhook</strong>.
+          Eventos tratados: <code>sale.approved</code>, <code>sale.refunded</code>, <code>sale.chargeback</code>.
+        </p>
+        <div class="form-row two">
+          <div class="field">
+            <label for="kirvano_webhook_secret">Token secreto (defina algo aleatório de ~32 chars)</label>
+            <input type="text" id="kirvano_webhook_secret" />
+          </div>
+          <div class="field">
+            <label>URL pra colar na Kirvano</label>
+            <div class="webhook-url" id="webhook-url">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card section">
+        <h2>SMTP — envio do relatório</h2>
+        <p style="color:var(--gray-400);font-size:13px;margin-bottom:12px;">
+          Usado para enviar o PDF do rating pro e-mail do cliente após o bot concluir.
+        </p>
+        <div class="form-row two">
+          <div class="field">
+            <label for="smtp_host">Host</label>
+            <input type="text" id="smtp_host" placeholder="smtp.hostinger.com" />
+          </div>
+          <div class="field">
+            <label for="smtp_port">Porta</label>
+            <input type="number" id="smtp_port" placeholder="465" />
+          </div>
+        </div>
+        <div class="form-row two">
+          <div class="field">
+            <label for="smtp_user">Usuário</label>
+            <input type="email" id="smtp_user" placeholder="contato@igorarantes.com.br" />
+          </div>
+          <div class="field">
+            <label for="smtp_password">Senha</label>
+            <input type="password" id="smtp_password" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="smtp_from">Remetente (From)</label>
+            <input type="text" id="smtp_from" placeholder='Igor Arantes <contato@igorarantes.com.br>' />
+          </div>
+        </div>
+        <div class="form-row two">
+          <div class="field">
+            <label for="email_subject">Assunto do e-mail</label>
+            <input type="text" id="email_subject" placeholder="Seu Relatório de Rating chegou" />
+          </div>
+          <div class="field">
+            <label for="smtp_secure">Secure (TLS)</label>
+            <select id="smtp_secure">
+              <option value="true">Sim (porta 465)</option>
+              <option value="false">Não (porta 587 STARTTLS)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="email_template">Template HTML do e-mail (usa {{name}} para o nome do cliente)</label>
+            <textarea id="email_template" placeholder="Deixe em branco pra usar o template padrão."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="card section">
+        <h2>Bot de fulfillment</h2>
+        <p style="color:var(--gray-400);font-size:13px;margin-bottom:12px;">
+          Quando o pagamento é confirmado, o bot executa a consulta automática.
+          Os campos abaixo ficam reservados para você plugar o alvo quando alinharmos.
+        </p>
+        <div class="form-row two">
+          <div class="field">
+            <label for="bot_adapter">Adapter ativo</label>
+            <select id="bot_adapter">
+              <option value="placeholder">placeholder (marca como manual)</option>
+              <!-- novos adapters aparecerão aqui conforme forem criados em bot/providers/ -->
+            </select>
+            <div class="hint">Pra adicionar novo adapter: crie <code>bot/providers/NOME.js</code> e reinicie o servidor.</div>
+          </div>
+          <div class="field">
+            <label for="bot_target_url">URL-alvo (opcional)</label>
+            <input type="url" id="bot_target_url" placeholder="https://..." />
+          </div>
+        </div>
+        <div class="form-row two">
+          <div class="field">
+            <label for="bot_username">Usuário do alvo</label>
+            <input type="text" id="bot_username" />
+          </div>
+          <div class="field">
+            <label for="bot_password">Senha do alvo</label>
+            <input type="password" id="bot_password" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="bot_api_key">API Key (se for API)</label>
+            <input type="text" id="bot_api_key" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card section">
+        <h2>Segurança</h2>
+        <div class="form-row two">
+          <div class="field">
+            <label for="current-pwd">Senha atual</label>
+            <input type="password" id="current-pwd" autocomplete="current-password" />
+          </div>
+          <div class="field">
+            <label for="new-pwd">Nova senha (mín. 8 caracteres)</label>
+            <input type="password" id="new-pwd" autocomplete="new-password" />
+          </div>
+        </div>
+        <button type="button" class="btn" id="change-pwd">Trocar senha</button>
+      </div>
+    </form>
+  </main>
+</div>
+
+<script src="/admin/_shared.js"></script>
+<script>
+document.getElementById('sidebar-slot').outerHTML = renderSidebar('settings');
+fillCurrentUser();
+
+const FIELDS = [
+  'kirvano_webhook_secret',
+  'smtp_host','smtp_port','smtp_user','smtp_password','smtp_from','smtp_secure',
+  'email_subject','email_template',
+  'bot_adapter','bot_target_url','bot_username','bot_password','bot_api_key',
+];
+
+function updateWebhookUrl() {
+  const token = document.getElementById('kirvano_webhook_secret').value.trim();
+  const url = `${location.origin}/api/webhook/kirvano?token=${encodeURIComponent(token || 'SEU_TOKEN')}`;
+  document.getElementById('webhook-url').textContent = url;
+}
+
+(async () => {
+  try {
+    const { settings } = await api('/settings');
+    for (const f of FIELDS) {
+      const el = document.getElementById(f);
+      if (el && settings[f] !== undefined) el.value = settings[f];
+    }
+    updateWebhookUrl();
+  } catch (err) { toast(err.message, 'error'); }
+})();
+
+document.getElementById('kirvano_webhook_secret').addEventListener('input', updateWebhookUrl);
+
+document.getElementById('save').addEventListener('click', async () => {
+  const payload = {};
+  for (const f of FIELDS) {
+    const el = document.getElementById(f);
+    if (el) payload[f] = el.value;
+  }
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
+    toast('Configurações salvas', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+document.getElementById('change-pwd').addEventListener('click', async () => {
+  const current = document.getElementById('current-pwd').value;
+  const next = document.getElementById('new-pwd').value;
+  if (!current || !next) return toast('Preencha os dois campos de senha', 'error');
+  try {
+    await api('/auth/change-password', { method: 'POST', body: JSON.stringify({ current, next }) });
+    toast('Senha trocada com sucesso', 'success');
+    document.getElementById('current-pwd').value = '';
+    document.getElementById('new-pwd').value = '';
+  } catch (err) { toast(err.message, 'error'); }
+});
+</script>
+</body>
+</html>

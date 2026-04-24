@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json.bak
+
+# Secrets (NUNCA commitar)
+.env
+.env.local
+.env.*.local
+
+# Database e arquivos gerados em runtime
+data/app.db
+data/app.db-shm
+data/app.db-wal
+data/reports/*
+!data/reports/.gitkeep
+
+# Logs
+logs/
+*.log
+
+# Binários grandes (baixar só em dev local)
+_bin/
+*.exe
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Outros
+.claude/
+coverage/
